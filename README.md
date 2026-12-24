@@ -16,32 +16,34 @@
 <!-- code-structure:begin -->
 ## 코드 구조
 
+[**데이터 흐름 · 변경 영향 · 테스트 · 유지보수 보기 →**](./docs/code-atlas.md)
+
 ![dawn-lampkeepers · 코드 구조](./docs/code-structure.svg)
 
-[원본 SVG](./docs/code-structure.svg) · [분석 기준 `7b44b7ced4`](https://github.com/33modeling/dawn-lampkeepers/tree/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b)
+[원본 SVG](./docs/code-structure.svg) · [분석 기준 `a03b87893a`](https://github.com/33modeling/dawn-lampkeepers/tree/a03b87893a87f37283806faa2f6c0dc79bfb9706)
 
 <details>
 <summary>그림에 표시한 경로와 근거</summary>
 
-- [`web/index.html`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/index.html)
-  - [L8](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/index.html#L8) 스타일 적용 → [`web/style.css`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/style.css)
-  - [L98](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/index.html#L98) 불러옴 → [`web/src/main.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/main.js)
-- [`web/src/main.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/main.js)
-  - [L2](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/main.js#L2) 가져옴 → [`web/src/data.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/data.js)
-  - [L3](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/main.js#L3) 가져옴 → [`web/src/logic.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/logic.js)
-  - [L4](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/main.js#L4) 가져옴 → [`web/src/render.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js)
-- [`web/src/render.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js)
-  - [L2](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L2) 가져옴 → [`web/src/data.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/data.js)
-  - [L3](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L3) 가져옴 → [`web/src/logic.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/logic.js)
-- [`web/src/render.js:129`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L129) · [`render`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L129)
-  - [L136](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L136) 호출식 → [`groundPattern`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L70)
-  - [L150](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L150) 호출식 → [`inView`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L140)
-  - [L193](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L193) 호출식 → [`enemySprite`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/render.js#L14)
+- [`web/index.html`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/index.html)
+  - [L8](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/index.html#L8) 스타일 적용 → [`web/style.css`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/style.css)
+  - [L98](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/index.html#L98) 불러옴 → [`web/src/main.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/main.js)
+- [`web/src/main.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/main.js)
+  - [L2](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/main.js#L2) 가져옴 → [`web/src/data.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/data.js)
+  - [L3](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/main.js#L3) 가져옴 → [`web/src/logic.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/logic.js)
+  - [L4](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/main.js#L4) 가져옴 → [`web/src/render.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js)
+- [`web/src/render.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js)
+  - [L2](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L2) 가져옴 → [`web/src/data.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/data.js)
+  - [L3](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L3) 가져옴 → [`web/src/logic.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/logic.js)
+- [`web/src/render.js:129`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L129) · [`render`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L129)
+  - [L136](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L136) 호출식 → [`groundPattern`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L70)
+  - [L150](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L150) 호출식 → [`inView`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L140)
+  - [L193](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L193) 호출식 → [`enemySprite`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/render.js#L14)
 
 같이 읽을 테스트
 
-- [`tests/meta.test.mjs:4`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/tests/meta.test.mjs#L4) → [`web/src/data.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/data.js)
-- [`tests/logic.test.mjs:4`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/tests/logic.test.mjs#L4) → [`web/src/logic.js`](https://github.com/33modeling/dawn-lampkeepers/blob/7b44b7ced44cd5c9e036fc3818718dc2f47bbe9b/web/src/logic.js)
+- [`tests/meta.test.mjs:4`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/tests/meta.test.mjs#L4) → [`web/src/data.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/data.js)
+- [`tests/logic.test.mjs:4`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/tests/logic.test.mjs#L4) → [`web/src/logic.js`](https://github.com/33modeling/dawn-lampkeepers/blob/a03b87893a87f37283806faa2f6c0dc79bfb9706/web/src/logic.js)
 
 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [AGENTS.md](./AGENTS.md)
 
