@@ -226,6 +226,7 @@ function pick(i) {
 
 function setPause(on) {
   if (!game || game.over) return;
+  if (on && game.choices) return; // 레벨업을 고르는 동안은 이미 멈춰 있다
   paused = on;
   if (on) {
     $('pauseInfo').innerHTML = game.weapons.map((w) => `<p>${WEAPONS[w.id].icon} ${WEAPONS[w.id].name} ${WEAPONS[w.id].evolved ? '★' : w.level + '단계'}</p>`).join('') +
