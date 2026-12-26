@@ -62,7 +62,7 @@ export function createGame(opts = {}) {
     duration: opts.duration ?? stage.duration,
     view: { w: opts.viewW || 900, h: opts.viewH || 640 },
     over: false, won: false,
-    player: { x: 0, y: 0, r: 14, hp: null, maxHp: BASE_HP, facing: { x: 1, y: 0 }, moving: false, inv: 0, level: 1, xp: 0, xpNext: xpForLevel(1), revives: 0 },
+    player: { x: 0, y: 0, r: 14, hp: null, maxHp: BASE_HP, facing: { x: 1, y: 0 }, moving: false, stride: 0, lastCast: -1, inv: 0, level: 1, xp: 0, xpNext: xpForLevel(1), revives: 0 },
     stats: null,
     weapons: [], passives: [],
     enemies: [], projectiles: [], gems: [], pickups: [], zones: [], fx: [], texts: [],
@@ -488,6 +488,7 @@ function updateWeapons(g, dt) {
     w.timer -= dt;
     if (w.timer <= 0) {
       const fired = fireWeapon(g, w);
+      if (fired) p.lastCast = g.t;
       w.timer = fired ? s.cd * st.cooldown : 0.15;
     }
   }
@@ -508,6 +509,8 @@ export function update(g, dt, input = { x: 0, y: 0 }) {
   p.moving = m > 0.1;
   if (p.moving) { const k = Math.hypot(mx, my); p.facing.x = mx / k; p.facing.y = my / k; }
   const spd = BASE_SPEED * st.speed;
+  // 실제 이동 거리 60px마다 한 걸음 주기. 멈추면 발이 지면에 붙는다.
+  if (p.moving) p.stride = (p.stride + Math.min(1, m) * spd * dt / 60) % 1;
   p.x += mx * spd * dt;
   p.y += my * spd * dt;
   if (p.inv > 0) p.inv -= dt;

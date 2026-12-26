@@ -11,9 +11,12 @@ function makeCanvas(w, h) {
 }
 
 // 그을음 무리: 몸 모양만 달리한 오리지널 그림자 생물. 미리 그려 두고 drawImage 로 찍는다
-function enemySprite(type, flash) {
-  const key = type + (flash ? '!' : '');
+function enemySprite(type, flash, phase) {
+  // 적마다 시작 시점을 달리하되 그리기 비용은 종류당 여덟 장으로 제한한다.
+  const frame = Math.floor(phase * 8) & 7;
+  const key = type + (flash ? '!' : '') + frame;
   if (sprites.has(key)) return sprites.get(key);
+  const flap = Math.sin(frame * Math.PI / 4);
   const E = ENEMIES[type];
   const pad = 6, R = E.r, S = (R + pad) * 2;
   const c = makeCanvas(S, S);
@@ -26,8 +29,13 @@ function enemySprite(type, flash) {
   x.beginPath();
   if (type === 'leafbat' || type === 'moth') {
     x.ellipse(0, 0, R * 0.55, R * 0.7, 0, 0, Math.PI * 2);
-    x.moveTo(-R * 0.4, -R * 0.2); x.quadraticCurveTo(-R * 1.2, -R, -R, R * 0.3); x.closePath();
-    x.moveTo(R * 0.4, -R * 0.2); x.quadraticCurveTo(R * 1.2, -R, R, R * 0.3); x.closePath();
+    for (const side of [-1, 1]) {
+      const tip = side * (R + 2 - 2 * Math.abs(flap)), lift = R * flap;
+      x.moveTo(side * R * 0.33, -R * 0.2);
+      x.quadraticCurveTo(side * R * 0.8, -R * 0.65 + lift * 0.45, tip, lift);
+      x.quadraticCurveTo(tip * 0.72, lift * 0.45, side * R * 0.4, R * 0.4);
+      x.closePath();
+    }
   } else if (type === 'scare' || type === 'gargoyl') {
     x.moveTo(0, -R); x.lineTo(R, -R * 0.2); x.lineTo(R * 0.7, R); x.lineTo(-R * 0.7, R); x.lineTo(-R, -R * 0.2); x.closePath();
   } else if (type === 'lantern') {
@@ -43,14 +51,14 @@ function enemySprite(type, flash) {
   } else {
     // 방울 모양: 아래가 너울지는 그을음
     x.arc(0, -R * 0.1, R * 0.9, Math.PI, 0);
-    for (let i = 0; i <= 4; i++) x.lineTo(R * 0.9 - (i * R * 1.8) / 4, R * (i % 2 ? 0.65 : 0.95));
+    for (let i = 0; i <= 4; i++) x.lineTo(R * 0.9 - (i * R * 1.8) / 4, R * ((i % 2 ? 0.65 : 0.9) + Math.sin(frame * Math.PI / 4 + i * 1.6) * 0.14));
     x.closePath();
   }
   x.fill();
   x.stroke();
   // 눈
   x.fillStyle = flash ? '#000' : E.eye;
-  const ey = E.boss ? -R * 0.15 : -R * 0.15, es = Math.max(2, R * 0.16);
+  const ey = R * (-0.15 + 0.065 * flap), es = Math.max(2, R * 0.16);
   x.beginPath();
   x.arc(-R * 0.32, ey, es, 0, Math.PI * 2);
   x.arc(R * 0.32, ey, es, 0, Math.PI * 2);
@@ -87,19 +95,42 @@ function groundPattern(ctx, stage) {
 
 const GEM_COLORS = ['#7cc8ff', '#7dffa8', '#ff7d9a'];
 
+export function keeperPose(p, t) {
+  const phase = p.stride * 2 * Math.PI;
+  const step = p.moving ? Math.sin(phase) : 0;
+  const kick = p.moving ? Math.cos(phase) : 0;
+  const cast = Math.max(0, 1 - (t - p.lastCast) / 0.24);
+  const hurt = p.inv > 0 && p.inv <= 0.4 ? Math.max(0, (p.inv - 0.19) / 0.21) : 0;
+  return { step, kick, cast, hurt,
+    bob: (p.moving ? -2.2 * Math.abs(step) : Math.sin(t * 3) * 0.55) + hurt * 2,
+    swing: p.moving ? Math.sin(phase - 0.8) * 0.46 : Math.sin(t * 2.6) * 0.1 };
+}
+
 function drawPlayer(ctx, g) {
   const p = g.player, c = g.char;
-  const blink = p.inv > 0 && Math.floor(g.t * 20) % 2 === 0;
-  if (blink) ctx.globalAlpha = 0.45;
-  const bob = p.moving ? Math.sin(g.t * 14) * 2 : 0;
+  const { step, kick, cast, hurt, bob, swing } = keeperPose(p, g.t);
+  const side = p.facing.x < 0 ? -1 : 1;
   ctx.save();
-  ctx.translate(p.x, p.y + bob);
-  // 그림자
+  ctx.translate(p.x, p.y);
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(0, 14, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
-  // 몸(두루마기)
+  if (p.inv > 0 && Math.floor(g.t * 20) % 2 === 0) ctx.globalAlpha = 0.55;
+  // 뒷발이 떨어질 때 앞발은 바닥을 지지한다.
+  for (const foot of [-1, 1]) {
+    const x = foot * (4.5 + 4 * step * p.facing.x);
+    const y = 13 + foot * step * p.facing.y * 2 - Math.max(0, kick * foot) * 4;
+    ctx.fillStyle = '#432e39'; ctx.beginPath(); ctx.ellipse(x, y, 3.5, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.translate(-side * hurt * 2.5 + p.facing.x * Math.abs(step), bob);
+  const hand = 11 + step * 3;
+  ctx.strokeStyle = c.color; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-side * 5, 0); ctx.lineTo(-side * hand, 4 - 3 * kick); ctx.stroke();
+  ctx.fillStyle = '#ffe2c2'; ctx.beginPath(); ctx.arc(-side * hand, 4 - 3 * kick, 2.1, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = c.color;
-  ctx.beginPath(); ctx.moveTo(-11, 12); ctx.lineTo(-7, -4); ctx.lineTo(7, -4); ctx.lineTo(11, 12); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-11 - kick, 11 + step); ctx.lineTo(-7, -4); ctx.lineTo(7, -4);
+  ctx.lineTo(11 - kick, 11 - step); ctx.quadraticCurveTo(-kick * 3, 13, -11 - kick, 11 + step); ctx.fill();
+  ctx.fillStyle = '#583a45'; ctx.fillRect(-8, 3, 16, 2);
+  ctx.fillStyle = '#ffdc83'; ctx.fillRect(-2, 2, 4, 4);
   // 얼굴
   ctx.fillStyle = '#ffe2c2';
   ctx.beginPath(); ctx.arc(0, -10, 8, 0, Math.PI * 2); ctx.fill();
@@ -114,16 +145,23 @@ function drawPlayer(ctx, g) {
   ctx.fill();
   // 눈 — 바라보는 쪽
   ctx.fillStyle = '#1a1a1a';
-  const fx = p.facing.x * 2.5;
-  ctx.fillRect(-3.5 + fx, -11, 2, 2.5); ctx.fillRect(1.5 + fx, -11, 2, 2.5);
-  // 손에 든 등불
-  const lx = p.facing.x >= 0 ? 12 : -12;
-  ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(lx * 0.6, 0); ctx.lineTo(lx, 2); ctx.stroke();
-  ctx.fillStyle = '#ffcf5a';
-  ctx.beginPath(); ctx.ellipse(lx, 7, 4, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+  const fx = p.facing.x * 2.5, ey = -11 + p.facing.y * 1.8;
+  const blink = hurt > 0.4 || g.t % 4.1 > 3.97;
+  for (const x of [-3.5, 1.5]) ctx.fillRect(x + fx, ey, 2, blink ? 0.8 : 2.5);
+  // 팔을 들어 시전한 뒤 고리에 걸린 등불이 반 박자 늦게 따라온다.
+  const lx = side * (13 - 2 * step + 3 * cast), ly = -1 + kick * 2 - cast * 8;
+  ctx.strokeStyle = c.color; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(side * 5, 0); ctx.lineTo(lx, ly); ctx.stroke();
+  ctx.fillStyle = '#ffe2c2'; ctx.beginPath(); ctx.arc(lx, ly, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(lx, ly); ctx.rotate(side * (swing + 0.45 * cast - 0.32 * hurt));
+  ctx.strokeStyle = '#ffdb87'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 4); ctx.stroke();
+  ctx.fillStyle = '#ffbf4f'; ctx.beginPath(); ctx.ellipse(0, 8, 4.5, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = cast > 0.5 ? '#fff' : '#fff4b0';
+  ctx.beginPath(); ctx.ellipse(0, 8, 2.2, 3 + 0.6 * Math.sin(g.t * 13), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#935337'; ctx.fillRect(-3, 3, 6, 1.5); ctx.fillRect(-3, 12, 6, 1.5);
   ctx.restore();
-  ctx.globalAlpha = 1;
+
 }
 
 export function render(ctx, g, W, H, opts = {}) {
@@ -190,7 +228,7 @@ export function render(ctx, g, W, H, opts = {}) {
   // 적
   for (const e of g.enemies) {
     if (!inView(e.x, e.y, e.r + 6)) continue;
-    const spr = enemySprite(e.type, e.flash > 0);
+    const spr = enemySprite(e.type, e.flash > 0, e.phase + g.t * (e.type === 'leafbat' || e.type === 'moth' ? 4 : 1.65));
     ctx.drawImage(spr, e.x - spr.width / 2, e.y - spr.height / 2);
   }
 
@@ -272,6 +310,14 @@ export function render(ctx, g, W, H, opts = {}) {
   drawOffscreenArrow(ctx, g, W, H, camX, camY);
 }
 
+// 목표 방향과 화면 안전 영역이 만나는 점. 세로 화면의 위·아래 화살표도 시야 안에 남긴다.
+export function edgePoint(dx, dy, w, h) {
+  const xRoom = Math.max(0, w / 2 - 24);
+  const yRoom = Math.max(0, h / 2 - (dy < 0 ? 80 : 24));
+  const scale = Math.min(xRoom / (Math.abs(dx) || 1e-9), yRoom / (Math.abs(dy) || 1e-9));
+  return [w / 2 + dx * scale, h / 2 + dy * scale];
+}
+
 // 화면 밖 보스·복주머니 방향 표시
 function drawOffscreenArrow(ctx, g, W, H, camX, camY) {
   const marks = [];
@@ -281,7 +327,7 @@ function drawOffscreenArrow(ctx, g, W, H, camX, camY) {
     const sx = x - camX, sy = y - camY;
     if (sx > 0 && sx < W && sy > 0 && sy < H) continue;
     const a = Math.atan2(sy - H / 2, sx - W / 2);
-    const ax = Math.max(24, Math.min(W - 24, W / 2 + Math.cos(a) * W)), ay = Math.max(80, Math.min(H - 24, H / 2 + Math.sin(a) * H));
+    const [ax, ay] = edgePoint(sx - W / 2, sy - H / 2, W, H);
     ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, -8); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill();
     ctx.restore();
