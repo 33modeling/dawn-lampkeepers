@@ -1,54 +1,47 @@
-> **작업 순서** · 이 문서와 [프로젝트 안내](./README.md)를 먼저 읽는다. 수정할 파일까지 경로를 따라 하위 지침을 확인하고, 기존 변경 사항과 이번 작업의 검증 범위를 구분한다.
-
 <!-- repo-navigation:begin -->
-# 에이전트 작업 가이드 · dawn-lampkeepers
+# dawn-lampkeepers 작업 지침
 
 새벽 등불지기 (Dawn Lampkeepers) — 해가 뜨지 않는 긴 밤, 그을음 무리가 마을로 몰려옵니다. 등불지기가 되어 새벽 종이 울릴 때까지 버티는 서바이버류 웹 게임입니다.
 
-- 작업 전 읽을 문서 · `README.md`, `docs/ARCHITECTURE.md`.
+먼저 `README.md`를 읽는다. 더 필요하면 `docs/ARCHITECTURE.md`(설계와 모듈 연결), `docs/code-atlas.md`(데이터 흐름과 바꿀 때 영향받는 곳)를 본다. 고칠 파일이 있는 폴더에 `AGENTS.md`가 따로 있으면 그 규칙을 먼저 따른다.
 
-## 변경 지점 찾기
+## 명령
 
-- 환경·빌드 설정 · `package.json`. 버전과 작업 디렉터리를 확인하고 기존 잠금 파일을 유지한다.
-- 산출물 생성 — `scripts/build.mjs`
-- 진입 후보 — `web/src/main.js` · `renderSlots`, `renderTitle`, `renderSelect`, `renderShop` · `requestAnimationFrame`, `AudioContext`
-- 화면 구성 — `web/index.html` · `game`, `startRun`, `stick`, `knob`
+저장소 맨 위 폴더에서 실행한다.
+
+```bash
+npm test          # node --test --test-concurrency=2 tests/*.test.mjs
+npm run build     # node scripts/build.mjs
+npm run test:e2e  # node --test --test-concurrency=1 tests/e2e/*.e2e.mjs
+npm run sim       # node scripts/sim.mjs
+```
+
+서버를 띄우는 명령(`npm run serve`)은 사용자가 시켰을 때만 쓴다.
+
+## 고치는 곳
+
+- `scripts/build.mjs`: 결과 파일을 만드는 스크립트
+- `web/src/main.js`: 시작 파일
+- `web/index.html`: 화면과 스타일
+- `web/src/data.js`: 데이터
+- `web/src/render.js`: 화면과 스타일
 - `scripts/serve.mjs`
-- 데이터 — `web/src/data.js` · `metaCost`, `xpForLevel`
-- `web/src/input.js` · `autoPilot`, `Input`, `end`
-- 화면 구성 — `web/src/render.js` · `render`, `rnd`, `inView`, `makeCanvas`
+- `web/src/input.js`: 주요 함수 `keydown`, `keyup`, `blur`
 - `scripts/sim.mjs`
+- `tests/`: 검사. 동작을 바꾸면 그 동작을 확인하는 검사도 함께 고친다.
+- `dist/`는 `npm run build`가 만들며 저장소에 넣지 않는다.
 
-## 함께 추적할 참조
+## 일하는 규칙
 
-- `web/src/main.js`에서 참조하는 경로 · `web/src/data.js`, `web/src/logic.js`, `web/src/render.js`, `web/src/input.js`.
-- `web/index.html`에서 참조하는 경로 · `web/style.css`, `web/src/main.js`.
-- `scripts/serve.mjs`에서 참조하는 경로 · `tests/e2e/server.mjs`.
-- `web/src/render.js`에서 참조하는 경로 · `web/src/data.js`, `web/src/logic.js`.
-- 이름이나 형식을 바꾸기 전에 참조 측의 기본값과 경로 해석을 확인한다. 직접 적힌 참조만으로 동적 로딩이나 모든 호출 관계가 드러나지는 않는다.
-- 작성 당시 변경 이력에서 함께 살펴볼 파일 · `package.json`, `scripts/build.mjs`. 작업 시점에는 `git log -5 --oneline -- .`에서 범위를 다시 확인한다.
+- 질문에는 답만 한다. 고치라는 말이 있을 때 고치고, 시킨 범위만 바꾼다.
+- 시작할 때 `git status --short`를 본다. 내가 바꾸지 않은 변경은 그대로 두고, 내 파일만 골라 커밋한다.
+- 파일 이름, 명령, 숫자는 기억이 아니라 파일을 열어 확인하고 쓴다. 확인하지 못한 것은 확인하지 못했다고 적는다.
+- 비밀번호, 토큰, 개인 자료는 커밋과 출력에 넣지 않는다. 커밋 문구와 파일에 AI 도구 이름이나 서명을 넣지 않는다.
 
-## 작업 순서와 회귀 기준
+## 끝내는 기준
 
-- `web/src/main.js` · `frame` 정의 부근의 `handleEvents`, `endRun`, `renderSlots`, `openLevelUp` 호출을 대조한다. 입력 가공과 결과 반영 중 어느 단계에서 값이 달라지는지 나눠 본다.
-- `web/src/render.js` · `render` 정의 부근의 `groundPattern`, `enemySprite`, `drawPlayer`, `drawOffscreenArrow` 호출을 대조한다. 입력 가공과 결과 반영 중 어느 단계에서 값이 달라지는지 나눠 본다.
-- `web/src/logic.js` · `update` 정의 부근의 `updateSpawning`, `spawnRadius`, `hurtPlayer`, `updateWeapons` 호출을 대조한다. 입력 가공과 결과 반영 중 어느 단계에서 값이 달라지는지 나눠 본다.
-- `web/src/input.js` · `keydown`, `keyup`, `blur`, `pointerdown`, `pointermove`, `pointerup` 이벤트 등록 지점을 찾는다. 동일 동작에서 핸들러가 두 번 불리거나 화면 전환 후 남는지 확인한다.
-- 같은 시작 상태로 입력 한 번, 연속 입력, 일시정지 후 재개, 종료 후 재시작을 비교한다. 화면 갱신과 규칙 갱신을 분리하고 프레임 간격이 길어져도 한 사건이 중복 계산되지 않는지 확인한다.
-- 판정 오류는 입력 직전과 직후 상태를 먼저 비교한다. 판정은 맞는데 표시만 다르면 화면 좌표 변환, 크기 조정, 이전 장면의 이벤트 구독을 역순으로 점검한다.
-- `web/src/main.js` · 중지와 재진입에서 예약된 콜백이 누적되지 않는지 확인한다. 탭 복귀 직후의 시간 차도 검사한다.
-- `web/src/main.js` · 권한 거절 또는 오디오 초기화 실패 후 재시도와 종료 시 리소스 해제를 확인한다.
-
-## 검증과 인계
-
-- `tests/meta.test.mjs`에서 `web/src/data.js` 참조를 확인한다. 검토할 사례 · `저장 왕복과 영구 강화 사기·되돌리기`, `캐릭터 데려오기와 판 열림`.
-- `tests/logic.test.mjs`에서 `web/src/logic.js`, `web/src/data.js` 참조를 확인한다. 검토할 사례 · `투사체가 적을 맞혀 쓰러뜨리면 별가루가 떨어지고 처치 수가 오른다`, `적과 닿으면 체력이 줄고, 무적 시간 동안 또 깎이지 않으며, 방어가 피해를 줄인다`.
-- `tests/e2e/smoke.e2e.mjs` 검토할 사례 · `첫 화면이 뜨고 메뉴 단추가 44px 이상, 가로 넘침 없음(휴대폰)`, `적 500마리 프레임 시간 측정`.
-- 기존 의존성 환경에서 `package.json`의 실행 내용을 확인한다. 변경 범위에 맞춰 `npm test` → `npm run build` 순으로 선택한다.
-- 검사 후보 · `tests/e2e/server.mjs` — `startServer`.
-- 검사 후보 · `tests/meta.test.mjs` — `memStore`.
-- 검사 후보 · `tests/logic.test.mjs` — `quiet`.
-- 검사 후보 · `tests/e2e/browser.mjs` — `launch`, `watchErrors`.
-- 좁은 범위로 재현할 때는 테스트의 사전 조건과 외부 의존성을 먼저 읽고 `node --test tests/meta.test.mjs`, `node --test tests/logic.test.mjs` 중 해당하는 명령을 선택한다.
-- 작업 전후 `git status --short`로 기존 변경을 구분한다. `git diff --cached --check`와 `git diff --cached --stat`으로 커밋 범위를 확인한다. 실행한 검사와 미실행 사유를 구분하고 인증값과 개인 자료는 제외한다.
+1. 바꾼 뒤 `npm test`, `npm run build` 중 바꾼 부분에 해당하는 것을 실행했고 모두 통과했다. 실패하면 출력 그대로 보고하고 원인을 고친다.
+2. 화면을 바꿨으면 폭 390px과 1280px에서 글자 넘침, 가로 스크롤, 콘솔 오류가 없는지 봤다.
+3. 커밋하고 push한 뒤 `git ls-remote origin HEAD`가 내 커밋과 같은지 확인했다.
+4. 보고에 바뀐 점, 실행한 명령과 결과, 하지 못한 확인을 적었다.
 <!-- repo-navigation:end -->
