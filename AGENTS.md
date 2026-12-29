@@ -45,3 +45,23 @@ npm run sim       # node scripts/sim.mjs
 3. 커밋하고 push한 뒤 `git ls-remote origin HEAD`가 내 커밋과 같은지 확인했다.
 4. 보고에 바뀐 점, 실행한 명령과 결과, 하지 못한 확인을 적었다.
 <!-- repo-navigation:end -->
+
+<!-- local-model:begin -->
+## 로컬 모델에 맡겨 볼 일
+
+새 PC에서 Muse Glimmer 30B나 Qwen4-35B-A3B 같은 로컬 모델로 작업할 때 이 목록에서 고른다. 두 모델은 글과 이미지를 읽고 글만 쓴다. 이 저장소에서 돌려 본 기록은 아직 없으니(2026-12-29) 한 번에 한 가지만 맡기고, 위 규칙과 검사로 결과를 확인한다.
+
+- `web/src/logic.js`의 `update`에서 새벽 도달과 마지막 피격이 같은 프레임에 겹칠 때의 승패 시험을 `tests/logic.test.mjs`에 추가
+- `evolvable`·`openChest`에서 진화 조건을 둘 이상 갖춘 경우의 선택 순서 점검
+- `rollChoices`가 무기·장신구가 모두 찬 뒤에도 고를 것을 주는지 시험 추가
+- `scripts/sim.mjs` 출력 로그를 읽고 캐릭터·판별 생존 시간을 표로 정리
+- `web/src/meta.js`의 `refundAll`이 강화에 쓴 엽전을 정확히 돌려주는지 단계별 시험 추가
+- `web/src/data.js`의 무기 17종·장신구 10종 설명 문구를 실제 수치와 대조
+- 레벨업 화면 캡처를 읽고 휴대폰 세로 화면에서 잘린 글자 찾기
+
+로컬 모델만으로 안 되는 일:
+
+- 실제 휴대폰에서 가상 조이스틱과 프레임 속도 확인
+- 무기 균형이 재미있는지 직접 해 보고 결정
+- 캐릭터·적 그림의 최종 모양 결정
+<!-- local-model:end -->
