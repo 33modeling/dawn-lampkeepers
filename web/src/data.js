@@ -30,7 +30,7 @@ export const WEAPONS = {
   gale: { name: '솔바람 폭풍', tag: 'wind', evolved: true, fire: 'fan', shot: 'gust', desc: '사방으로 솔바람을 몰아친다', base: { dmg: 19, cd: 0.65, amount: 12, speed: 180, pierce: 4, size: 4, life: 0.65, spread: 6.28 }, up: [] },
   bell: { name: '새벽 종', tag: 'light', fire: 'pulse', desc: '종소리로 둘레의 적을 밀친다', base: { dmg: 12, cd: 2.1, radius: 40, knock: 90 }, up: [{ radius: 6 }, { dmg: 6 }, { cd: -0.25 }, { radius: 7 }, { dmg: 9, knock: 30 }], evo: { passive: 'brass', into: 'greatbell' } },
   greatbell: { name: '큰 새벽종', tag: 'light', evolved: true, fire: 'pulse', desc: '넓게 울려 맞은 적을 잠깐 멈춘다', base: { dmg: 32, cd: 1.15, radius: 78, knock: 130, stun: 0.6 }, up: [] },
-  kite: { name: '종이연', tag: 'wind', fire: 'orbit', shot: 'kite', desc: '종이연이 둘레를 돌며 적을 친다', base: { dmg: 9, cd: 2.8, amount: 2, radius: 33, size: 8, spin: 3.1, dur: 3.0 }, up: [{ amount: 1 }, { dmg: 4 }, { dur: 0.7, radius: 4 }, { amount: 1 }, { dmg: 5, spin: 0.6 }], evo: { passive: 'thread', into: 'dragonkite' } },
+  kite: { name: '종이연', tag: 'wind', fire: 'orbit', shot: 'kite', desc: '종이연이 둘레를 돌며 적을 친다', base: { dmg: 16, cd: 2.8, amount: 3, radius: 34, size: 8, spin: 3.1, dur: 3.0 }, up: [{ amount: 1 }, { dmg: 4 }, { dur: 0.7, radius: 4 }, { amount: 1 }, { dmg: 5, spin: 0.6 }], evo: { passive: 'thread', into: 'dragonkite' } },
   dragonkite: { name: '용꼬리 연', tag: 'wind', evolved: true, fire: 'orbit', shot: 'dragon', desc: '내려앉지 않는 용꼬리 연 다섯', base: { dmg: 21, cd: 0.1, amount: 5, radius: 46, size: 10, spin: 3.8, dur: 99 }, up: [] },
   ember: { name: '숯불 단지', tag: 'fire', fire: 'lob', desc: '단지를 던져 바닥에 불을 남긴다. 갈대에 불이 붙는다', base: { dmg: 7, cd: 2.8, amount: 1, radius: 19, dur: 2.6, tick: 0.35 }, up: [{ amount: 1 }, { radius: 4 }, { dmg: 3 }, { dur: 0.8 }, { amount: 1, dmg: 3 }], evo: { passive: 'bellows', into: 'goblinfire' } },
   goblinfire: { name: '도깨비 화로', tag: 'fire', evolved: true, fire: 'lob', desc: '푸른 불자리가 커지며 나를 따라온다', base: { dmg: 14, cd: 2.0, amount: 3, radius: 30, dur: 4, tick: 0.25, follow: 1 }, up: [] },
@@ -50,7 +50,7 @@ export const CHARACTERS = [
   { id: 'sodam', name: '소담', title: '등잔지기 아이', art: 0, weapon: 'lamp', color: '#f6c453', bonus: { maxHp: 0.2 }, bonusText: '최대 체력 +20%', cost: 0, skill: { id: 'flash', name: '큰 불빛', desc: '둘레를 환하게 태우고 가까운 석등을 켠다', need: 34 } },
   { id: 'haesol', name: '해솔', title: '솔숲 목수', art: 1, weapon: 'pine', color: '#7fc97f', bonus: { speed: 0.12 }, bonusText: '걸음 +12%', cost: 0, skill: { id: 'twister', name: '솔바람 회오리', desc: '회오리 셋이 적을 휩쓸고 다닌다', need: 34 } },
   { id: 'mir', name: '미르', title: '종탑 종지기', art: 2, weapon: 'bell', color: '#8fb3ff', bonus: { area: 0.15 }, bonusText: '공격 범위 +15%', cost: 0, skill: { id: 'toll', name: '큰 종소리', desc: '눈앞의 적을 모두 멈추고 탄을 지운다', need: 38 } },
-  { id: 'darae', name: '다래', title: '연 날리는 소녀', art: 3, weapon: 'kite', color: '#ff8fb1', bonus: { magnet: 0.5, duration: 0.1 }, bonusText: '끌어당김 +50%, 지속 +10%', cost: 120, skill: { id: 'ride', name: '연 타기', desc: '연을 타고 물과 숲을 넘으며 아래를 친다', need: 36 } },
+  { id: 'darae', name: '다래', title: '연 날리는 소녀', art: 3, weapon: 'kite', color: '#ff8fb1', bonus: { magnet: 0.5, duration: 0.2, maxHp: 0.2 }, bonusText: '끌어당김 +50%, 지속·체력 +20%', cost: 120, skill: { id: 'ride', name: '연 타기', desc: '연을 타고 물과 숲을 넘고, 내릴 때 돌풍이 분다', need: 34 } },
   { id: 'dol', name: '돌쇠', title: '숯가마 일꾼', art: 4, weapon: 'poker', color: '#d08a5a', bonus: { armor: 1, might: 0.1 }, bonusText: '받는 피해 -1, 피해 +10%', cost: 250, skill: { id: 'kiln', name: '숯가마', desc: '가마를 놓아 불길이 여섯 번 터진다', need: 38 } },
 ];
 
