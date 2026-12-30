@@ -1,0 +1,22 @@
+// 조작: 손가락 하나로 걷고 내달리기, 누른 것을 기억하기, 마우스·키보드
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const target = () => { const on = {}; return { addEventListener: (k, f) => { on[k] = f; }, fire: (k, e = {}) => on[k]?.({ preventDefault() {}, ...e }), setPointerCapture() {} }; }, win = target();
+globalThis.addEventListener = win.addEventListener; let now = 1000; globalThis.performance = { now: () => now };
+Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => pads }, configurable: true }); let pads = [];
+const { Input } = await import('../web/src/input.js');
+const make = () => { const s = target(), i = new Input(s, { style: {} }, { style: {} }); i.live = true; i.center = { x: 195, y: 360 }; return [i, s]; }, touch = (id, x, y) => ({ pointerType: 'touch', pointerId: id, clientX: x, clientY: y }), len = (c) => Math.hypot(c.x, c.y);
+
+test('손가락: 댄 곳에서 민 만큼 걷고, 손잡이가 엄지를 따라오며, 떼면 바로 멈춘다', () => {
+  const [i, s] = make(); s.fire('pointerdown', touch(1, 200, 700)); assert.equal(len(i.read(0.016)), 0); s.fire('pointermove', touch(1, 212, 700)); let c = i.read(0.016); assert.ok(c.x > 0.4 && c.x < 0.6); s.fire('pointermove', touch(1, 224, 700)); assert.equal(i.read(0.016).x, 1); s.fire('pointermove', touch(1, 330, 700)); s.fire('pointermove', touch(1, 300, 700)); c = i.read(0.016); assert.ok(c.x > 0, '멀리 민 뒤에도'); s.fire('pointermove', touch(1, 255, 700)); assert.ok(i.read(0.016).x < 0, '조금만 되밀어도 방향이 바뀐다'); s.fire('pointerup', touch(1, 255, 700)); assert.equal(len(i.read(0.016)), 0);
+});
+test('손가락: 떼었다가 바로 다시 밀면 그쪽으로 내달리고, 다른 손가락으로 톡 쳐도 내달린다', () => {
+  const [i, s] = make(); s.fire('pointerdown', touch(1, 200, 700)); s.fire('pointermove', touch(1, 230, 700)); assert.equal(i.read(0.016).dash, 0); now += 80; s.fire('pointerup', touch(1, 230, 700)); now += 120; s.fire('pointerdown', touch(2, 210, 690)); s.fire('pointermove', touch(2, 210, 660)); const c = i.read(0.016); assert.equal(c.dash, 1); assert.ok(c.aim.y < -0.9); i.took({ dash: 0, skill: 1 });
+  assert.equal(i.read(0.016).dash, 0); s.fire('pointerdown', touch(3, 300, 600)); assert.equal(i.read(0.016).dash, 1); s.fire('pointerup', touch(3, 300, 600)); assert.ok(len(i.read(0.016)) > 0.9, '두 손가락 가운데 걷는 손가락은 그대로'); now += 900; s.fire('pointerup', touch(2, 210, 660)); now += 900; i.took({}); s.fire('pointerdown', touch(4, 100, 700)); s.fire('pointermove', touch(4, 130, 700)); assert.equal(i.read(0.016).dash, 0, '늦게 다시 밀면 그냥 걷는다');
+});
+test('누름은 0.14초 기억했다가 규칙이 받아 가면 지운다', () => { const [i] = make(); win.fire('keydown', { code: 'Space' }); assert.equal(i.read(0.05).dash, 1); assert.equal(i.read(0.05).dash, 1); assert.equal(i.read(0.05).dash, 0); win.fire('keyup', { code: 'Space' }); win.fire('keydown', { code: 'KeyE' }); const c = i.read(0.01); assert.equal(c.skill, 1); c.skill = 0; i.took(c); assert.equal(i.read(0.01).skill, 0); win.fire('keyup', { code: 'KeyE' }); });
+test('키보드: 두 방향을 함께 눌러도 빠르기가 같고, 창을 벗어나면 모두 뗀 것이 된다', () => { const [i] = make(); win.fire('keydown', { code: 'KeyD' }); win.fire('keydown', { code: 'ArrowUp' }); const c = i.read(0.016); assert.ok(Math.abs(len(c) - 1) < 1e-9 && c.x > 0 && c.y < 0); win.fire('blur'); assert.equal(len(i.read(0.016)), 0); });
+test('마우스: 누르고 있는 쪽으로 걷고, 오른쪽 단추는 그쪽으로 내달린다', () => { const [i, s] = make(), m = (x, y, button = 0) => ({ pointerType: 'mouse', pointerId: 9, clientX: x, clientY: y, button }); s.fire('pointerdown', m(395, 360)); assert.ok(i.read(0.016).x > 0.99); s.fire('pointermove', m(195, 100)); assert.ok(i.read(0.016).y < -0.99); s.fire('pointerup', m(195, 100)); assert.equal(len(i.read(0.016)), 0); s.fire('pointerdown', m(95, 360, 2)); const c = i.read(0.016); assert.equal(c.dash, 1); assert.ok(c.aim.x < -0.99); });
+test('게임패드: 막대로 걷고 단추는 누르는 순간 한 번만 듣는다', () => { const [i] = make(), b = Array.from({ length: 16 }, () => ({ pressed: false })); pads = [{ axes: [0.9, 0], buttons: b }]; assert.ok(i.read(0.016).x > 0.8); b[0] = { pressed: true }; const c = i.read(0.016); assert.equal(c.dash, 1); c.dash = 0; i.took(c); assert.equal(i.read(0.016).dash, 0, '누르고 있어도 거듭 안 나간다'); pads = []; });
+test('놀지 않을 때는 아무것도 받지 않는다', () => { const [i, s] = make(); i.live = false; s.fire('pointerdown', touch(1, 200, 700)); s.fire('pointermove', touch(1, 260, 700)); win.fire('keydown', { code: 'Space' }); const c = i.read(0.016); assert.equal(c.dash, 0); assert.equal(c.x, 0); win.fire('keyup', { code: 'Space' }); });

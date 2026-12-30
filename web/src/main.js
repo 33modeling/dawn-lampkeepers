@@ -1,361 +1,127 @@
-// 새벽 등불지기 — 화면 흐름(메뉴·판·레벨업·결과)과 게임 고리
-import { CHARACTERS, STAGES, WEAPONS, PASSIVES, META_UPGRADES, ENEMIES, metaCost } from './data.js';
-import { createGame, update, chooseOption, rerollChoices, runReward, spawnEnemy, weaponStats, addXp } from './logic.js';
-import { render } from './render.js';
+// 새벽 등불지기: 화면 흐름과 놀이 고리. 규칙은 logic.js, 그리기는 render.js, 글자와 창은 ui.js, 소리는 audio.js 가 맡는다.
+import { CHARACTERS, STAGES, WEAPONS, FOES, DEPTHS, TWISTS } from './data.js';
+import { createGame, update, chooseOption, rerollChoices, runReward, scoreOf, spawnEnemy, addXp, snapshot, restore, lightLamp, STEP } from './logic.js';
+import { View } from './render.js';
 import { Input, autoPilot } from './input.js';
-import { loadSave, writeSave, buyUpgrade, refundAll, unlockChar, stageOpen, applyRun } from './meta.js';
+import { loadArt, calm } from './art.js';
+import { createUI, josa, toward } from './ui.js';
+import * as sound from './audio.js';
+import { loadSave, writeSave, buyUpgrade, refundAll, unlockChar, stageOpen, applyRun, cheerOf, dailyOf } from './meta.js';
 
-const $ = (id) => document.getElementById(id);
-const params = new URLSearchParams(location.search);
-const AUTO = params.has('auto');
-const BENCH = Number(params.get('bench') || 0);
+const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search), AUTO = Q.has('auto'), BENCH = +Q.get('bench') || 0, MANUAL = Q.has('manual');
+const cv = $('game'), ctx = cv.getContext('2d', { alpha: false }), view = new View(ctx), input = new Input(cv, $('stick'), $('knob')), save = loadSave();
+const sel = { stage: STAGES.some((s) => s.id === Q.get('stage')) ? Q.get('stage') : save.lastStage, char: CHARACTERS.some((c) => c.id === Q.get('char')) ? Q.get('char') : save.lastChar, depth: 0 };
+sel.depth = save.lastDepth[sel.stage] || 0;
+let g = null, mode = 'menu', last = 0, z = 2, freeze = 0, slow = 0, endT = 0, saveT = 0, guard = 0, shown = null, demo = null, seen = { kills: 0, hits: 0 }, learn = { walk: 0, gem: 0, dash: 0, skill: 0 };
+const perf = { frames: 0, fps: 0, samples: [], work: [] }, now = () => performance.now(), keep = () => writeSave(save), stageOf = (id) => STAGES.find((s) => s.id === id);
 
-const canvas = $('game');
-const ctx = canvas.getContext('2d', { alpha: false });
-const input = new Input(canvas, $('stick'), $('knob'));
-let save = loadSave();
-let sel = { char: params.get('char') || save.lastChar || 'sodam', stage: params.get('stage') || save.lastStage || 'reeds' };
-let game = null;
-let paused = false;
-let shake = 0;
-let W = 0, H = 0, dpr = 1;
-const perf = { fps: 0, frames: 0, worst: 0, samples: [], work: [] };
-
-// ───────── 소리(짧은 합성음) ─────────
-let actx = null;
-function beep(freq, dur = 0.08, type = 'square', vol = 0.04) {
-  if (!save.settings.sound || AUTO) return;
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = actx.createOscillator(), gn = actx.createGain();
-    o.type = type; o.frequency.value = freq;
-    gn.gain.setValueAtTime(vol, actx.currentTime);
-    gn.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
-    o.connect(gn).connect(actx.destination);
-    o.start(); o.stop(actx.currentTime + dur);
-  } catch { /* 소리 없이 계속 */ }
-}
-
+// ── 화면 크기: 놀이의 한 점을 화면의 몇 점으로 키울지 정한다 ─────────────
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  if (game) game.view = { w: W, h: H };
+  const W = innerWidth, H = innerHeight, d = devicePixelRatio || 1; z = Math.max(1, Math.round(Math.max(2, Math.round(Math.sqrt((W * H) / 105000))) * d)) / d;
+  const w = Math.ceil(W / z), h = Math.ceil(H / z); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; ctx.imageSmoothingEnabled = false; view.resize(w, h); } cv.style.width = `${w * z}px`; cv.style.height = `${h * z}px`; for (const q of [g, demo]) if (q) q.view = { w, h };
 }
-window.addEventListener('resize', resize);
-resize();
+addEventListener('resize', resize); resize();
 
-// ───────── 화면 전환 ─────────
-const screens = ['title', 'select', 'shop', 'help', 'levelup', 'pause', 'result'];
-function show(id) {
-  for (const s of screens) $(s).hidden = s !== id;
-  $('hud').hidden = !(id === null || id === 'levelup' || id === 'pause');
-  const first = id && $(id).querySelector('button:not([disabled])');
-  if (first && !AUTO) first.focus({ preventScroll: true });
+// ── 첫 화면 ───────────────────────────────────────────
+// 뒤에서는 고른 등불지기가 고른 판에서 스스로 논다
+function showcase() {
+  demo = createGame({ stage: sel.stage, character: sel.char, seed: 11 + (save.runs % 7), viewW: cv.width, viewH: cv.height, meta: { might: 4, maxHp: 5, armor: 3 } }); demo.t = 46; demo.rushIdx = 1; for (const l of demo.lamps.slice(0, 3)) lightLamp(demo, l); demo.pending = 0; demo.choices = null; demo.gems.length = 0;
 }
+function home() { mode = 'menu'; g = null; input.live = false; input.reset(); if (!demo || demo.over || demo.stage.id !== sel.stage || demo.char.id !== sel.char) showcase(); view.open(demo); ui.title(save, sel, dailyOf(save)); ui.show('title'); sound.music('title'); }
+function retitle() { const at = buttons().indexOf(document.activeElement); ui.title(save, sel, dailyOf(save)); if (at >= 0) buttons()[at]?.focus({ preventScroll: true }); if (demo.stage.id !== sel.stage || demo.char.id !== sel.char) { showcase(); view.open(demo); } }
 
-function persist() { writeSave(save); }
-
-function fmtTime(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-
-function renderTitle() {
-  $('purse').textContent = `가진 엽전 ${save.coins} · 판 ${save.runs}번 · 그을음 ${save.kills}마리 물리침`;
-}
-
-function renderSelect() {
-  const cl = $('charList'); cl.innerHTML = '';
-  for (const c of CHARACTERS) {
-    const own = save.chars.includes(c.id);
-    const b = document.createElement('button');
-    b.className = 'card' + (sel.char === c.id ? ' on' : '');
-    const W0 = WEAPONS[c.weapon];
-    b.innerHTML = `<span class="nm" style="color:${c.color}">${c.name}</span><small>${c.title}</small><small>${W0.icon} ${W0.name}</small><small>${c.bonusText}</small>` +
-      (own ? '' : `<small>🔒 엽전 ${c.cost}로 데려오기</small>`);
-    b.onclick = () => {
-      if (!own) { if (unlockChar(save, c.id)) { persist(); beep(660); } else { toast(`엽전이 ${c.cost - save.coins}개 모자라요`); return; } }
-      sel.char = c.id; renderSelect();
-    };
-    cl.appendChild(b);
-  }
-  const sl = $('stageList'); sl.innerHTML = '';
-  for (const s of STAGES) {
-    const open = stageOpen(save, s);
-    const b = document.createElement('button');
-    b.className = 'card' + (sel.stage === s.id ? ' on' : '');
-    b.disabled = !open;
-    const best = save.best[s.id];
-    b.innerHTML = `<span class="nm">${s.name}</span><small>${s.desc}</small><small>새벽까지 ${fmtTime(s.duration)} · 우두머리 ${ENEMIES[s.boss].name}</small>` +
-      (open ? (save.cleared.includes(s.id) ? '<small>☀️ 깸</small>' : best ? `<small>최고 ${fmtTime(best.time)} 버팀</small>` : '') : '<small>🔒 앞 판을 깨면 열림</small>');
-    b.onclick = () => { sel.stage = s.id; renderSelect(); };
-    sl.appendChild(b);
-  }
-  if (!save.chars.includes(sel.char)) sel.char = 'sodam';
-  const st = STAGES.find((s) => s.id === sel.stage);
-  if (!st || !stageOpen(save, st)) sel.stage = 'reeds';
-}
-
-function renderShop() {
-  $('shopPurse').textContent = `가진 엽전 ${save.coins}`;
-  const l = $('shopList'); l.innerHTML = '';
-  for (const up of META_UPGRADES) {
-    const lv = save.upgrades[up.id] || 0;
-    const b = document.createElement('button');
-    b.className = 'card';
-    const maxed = lv >= up.max;
-    const cost = metaCost(up, lv);
-    b.disabled = maxed || save.coins < cost;
-    b.innerHTML = `<span class="nm">${up.name}</span><small>${up.desc}</small><small>${'●'.repeat(lv)}${'○'.repeat(up.max - lv)}</small><small>${maxed ? '다 올림' : `엽전 ${cost}`}</small>`;
-    b.onclick = () => { if (buyUpgrade(save, up.id)) { persist(); beep(700); renderShop(); } };
-    l.appendChild(b);
-  }
-}
-
-function renderHelp() {
-  const e = $('evoList'); e.innerHTML = '';
-  for (const [id, w] of Object.entries(WEAPONS)) {
-    if (!w.evo) continue;
-    const P = PASSIVES[w.evo.passive], T = WEAPONS[w.evo.into];
-    const d = document.createElement('div');
-    d.textContent = `${w.icon} ${w.name} 6단계 + ${P.icon} ${P.name} → ${T.icon} ${T.name}`;
-    e.appendChild(d);
-  }
-}
-
-let toastT = 0;
-function toast(msg, sec = 1.8) { $('toast').textContent = msg; $('toast').hidden = false; toastT = sec; }
-
-// ───────── 판 시작·끝 ─────────
-function startRun() {
-  save.lastChar = sel.char; save.lastStage = sel.stage; persist();
-  const dur = params.get('dur') ? Number(params.get('dur')) : undefined;
-  game = createGame({ stage: sel.stage, character: sel.char, meta: save.upgrades, seed: Number(params.get('seed')) || (Date.now() & 0xffff), duration: dur, viewW: W, viewH: H, noSpawn: BENCH > 0 });
-  if (BENCH) {
-    const types = ['soot', 'leafbat', 'mistgob', 'frog', 'moth'];
-    for (let i = 0; i < BENCH; i++) {
-      const a = (i / BENCH) * Math.PI * 2 * 7, r = 120 + (i % 60) * 9;
-      const e = spawnEnemy(game, types[i % types.length], Math.cos(a) * r, Math.sin(a) * r);
-      e.hp = e.maxHp = 1e9;
-    }
-    game.player.inv = 1e9;
-  }
-  window.__lamp.game = game;
-  paused = false;
-  input.reset();
-  perf.samples = []; perf.work = []; perf.worst = 0;
-  show(null);
-  renderSlots();
-  last = performance.now();
-}
-
-function endRun() {
-  const g = game;
-  const reward = runReward(g);
-  applyRun(save, { stageId: g.stage.id, won: g.won, time: g.t, kills: g.kills, reward, level: g.player.level });
-  persist();
-  $('resTitle').textContent = g.won ? '☀️ 새벽이 왔다!' : '등불이 꺼졌다…';
-  const nextStage = STAGES.find((s) => s.requires === g.stage.id);
-  $('resBody').innerHTML = `<p>${g.stage.name} · ${g.char.name}</p><p>버틴 시간 ${fmtTime(g.t)} · 레벨 ${g.player.level}</p><p>물리친 그을음 ${g.kills}마리${g.bossKilled ? ' · 우두머리 물리침' : ''}</p>` +
-    `<p class="purse">엽전 +${reward} (모두 ${save.coins})</p>` + (g.won && nextStage ? `<p>새 판 열림: ${nextStage.name}</p>` : '');
-  show('result');
-  beep(g.won ? 880 : 180, 0.4, 'triangle', 0.06);
-}
-
-function renderSlots() {
-  const s = $('slots'); s.innerHTML = '';
-  for (const w of game.weapons) {
-    const sp = document.createElement('span');
-    const W0 = WEAPONS[w.id];
-    if (W0.evolved) sp.className = 'evo';
-    sp.textContent = `${W0.icon}${W0.evolved ? '★' : w.level}`;
-    sp.title = W0.name;
-    s.appendChild(sp);
-  }
-  for (const p of game.passives) {
-    const sp = document.createElement('span');
-    sp.textContent = `${PASSIVES[p.id].icon}${p.level}`;
-    sp.title = PASSIVES[p.id].name;
-    s.appendChild(sp);
-  }
-}
-
-function describe(o) {
-  if (o.type === 'weapon') {
-    const W0 = WEAPONS[o.id];
-    if (o.level === 1) return { ic: W0.icon, nm: W0.name, tag: '새 무기', desc: W0.desc };
-    const prev = weaponStats(o.id, o.level - 1), next = weaponStats(o.id, o.level);
-    const names = { dmg: '피해', cd: '재사용', amount: '개수', pierce: '꿰뚫기', radius: '범위', length: '길이', width: '폭', dur: '지속', spin: '회전', knock: '밀치기', spread: '퍼짐', speed: '속도', size: '크기', tick: '간격' };
-    const diff = Object.keys(next).filter((k) => next[k] !== prev[k] && names[k]).map((k) => `${names[k]} ${+(next[k] - prev[k]).toFixed(2) > 0 ? '+' : ''}${+(next[k] - prev[k]).toFixed(2)}`);
-    return { ic: W0.icon, nm: W0.name, tag: `${o.level}단계`, desc: diff.join(', ') || W0.desc };
-  }
-  if (o.type === 'passive') {
-    const P = PASSIVES[o.id];
-    return { ic: P.icon, nm: P.name, tag: o.level === 1 ? '새 장신구' : `${o.level}단계`, desc: P.desc };
-  }
-  if (o.type === 'heal') return { ic: '🍙', nm: '주먹밥', tag: '', desc: '체력 30 회복' };
-  return { ic: '🪙', nm: '엽전 꾸러미', tag: '', desc: '엽전 20' };
-}
-
-function openLevelUp() {
-  const g = game;
-  $('luTitle').textContent = `레벨 ${g.player.level}! 하나를 고르세요`;
-  const box = $('choices'); box.innerHTML = '';
-  g.choices.forEach((o, i) => {
-    const d = describe(o);
-    const b = document.createElement('button');
-    b.className = 'choice';
-    // 진화 짝을 알려 준다
-    const pairs = o.type === 'passive' && g.weapons.some((w) => WEAPONS[w.id].evo?.passive === o.id);
-    const pairsW = o.type === 'weapon' && WEAPONS[o.id].evo && g.passives.some((p) => p.id === WEAPONS[o.id].evo.passive);
-    if (pairs || pairsW) b.classList.add('evohint');
-    b.innerHTML = `<span class="ic">${d.ic}</span><span class="nm">${i + 1}. ${d.nm}<em>${d.tag}</em></span><small>${d.desc}${pairs || pairsW ? ' · 진화 짝' : ''}</small>`;
-    b.onclick = () => pick(i);
-    box.appendChild(b);
-  });
-  $('reroll').textContent = `다시 뽑기 (${g.rerolls})`;
-  $('reroll').hidden = g.rerolls <= 0;
-  show('levelup');
-  beep(520, 0.12, 'triangle');
-}
-
-function pick(i) {
-  if (!game || !game.choices) return;
-  chooseOption(game, i);
-  renderSlots();
-  if (game.choices) openLevelUp(); else { show(null); input.reset(); last = performance.now(); }
-}
-
-function setPause(on) {
-  if (!game || game.over) return;
-  if (on && game.choices) return; // 레벨업을 고르는 동안은 이미 멈춰 있다
-  paused = on;
-  if (on) {
-    $('pauseInfo').innerHTML = game.weapons.map((w) => `<p>${WEAPONS[w.id].icon} ${WEAPONS[w.id].name} ${WEAPONS[w.id].evolved ? '★' : w.level + '단계'}</p>`).join('') +
-      game.passives.map((p) => `<p>${PASSIVES[p.id].icon} ${PASSIVES[p.id].name} ${p.level}단계</p>`).join('');
-    $('soundBtn').textContent = save.settings.sound ? '소리 켬' : '소리 끔';
-    show('pause');
-  } else { show(null); input.reset(); last = performance.now(); }
-}
-
-// ───────── 단추 연결 ─────────
-$('toSelect').onclick = () => { renderSelect(); show('select'); };
-$('toShop').onclick = () => { renderShop(); show('shop'); };
-$('toHelp').onclick = () => { renderHelp(); show('help'); };
-$('selBack').onclick = $('shopBack').onclick = $('helpBack').onclick = () => { renderTitle(); show('title'); };
-$('refund').onclick = () => { const n = refundAll(save); persist(); toast(`엽전 ${n}개를 돌려받았어요`); renderShop(); };
-$('startRun').onclick = startRun;
-$('again').onclick = startRun;
-$('toMenu').onclick = () => { game = null; renderTitle(); show('title'); };
-$('pauseBtn').onclick = () => setPause(true);
-$('resume').onclick = () => setPause(false);
-$('quit').onclick = () => { paused = false; game.over = true; endRun(); };
-$('soundBtn').onclick = () => { save.settings.sound = !save.settings.sound; persist(); $('soundBtn').textContent = save.settings.sound ? '소리 켬' : '소리 끔'; };
-$('reroll').onclick = () => { if (rerollChoices(game)) openLevelUp(); };
-
-window.addEventListener('keydown', (e) => {
-  if (!game || game.over) return;
-  if (game.choices && /^Digit[1-4]$/.test(e.code)) { pick(Number(e.code.slice(5)) - 1); return; }
-  if (game.choices && e.code === 'KeyR') { $('reroll').click(); return; }
-  if (e.code === 'Escape' || e.code === 'KeyP') setPause(!paused);
-});
-document.addEventListener('visibilitychange', () => { if (document.hidden && game && !game.over && !game.choices && !AUTO) setPause(true); });
-
-// 게임패드: 메뉴에서는 D패드로 단추 사이를 옮기고 A 로 누른다
-input.onPadButton = (b) => {
-  if (game && !game.over && !game.choices && !paused) { if (b === 9) setPause(true); return; }
-  const btns = [...document.querySelectorAll('section:not([hidden]) button:not([disabled]):not([hidden])')];
-  if (!btns.length) return;
-  let i = btns.indexOf(document.activeElement);
-  if (b === 12 || b === 14) i = (i - 1 + btns.length) % btns.length;
-  else if (b === 13 || b === 15) i = (i + 1) % btns.length;
-  else if (b === 0) { (btns[i] || btns[0]).click(); return; }
-  else if (b === 9 && paused) { setPause(false); return; }
-  else return;
-  btns[i].focus();
-};
-
-// ───────── 고리 ─────────
-let last = performance.now();
-let hudT = 0;
-function frame(now) {
-  requestAnimationFrame(frame);
-  let dt = (now - last) / 1000;
-  last = now;
-  if (dt > 0.25) dt = 0.25;
-  if (dt > 0) {
-    perf.fps = perf.fps ? perf.fps * 0.95 + (1 / dt) * 0.05 : 1 / dt;
-    perf.frames++;
-    if (game && !game.over && !paused && !game.choices) {
-      perf.samples.push(dt * 1000);
-      if (perf.samples.length > 600) perf.samples.shift();
-    }
-  }
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').hidden = true; }
-  if (!game) { input.pollPad(); return; }
-  const w0 = performance.now();
-  const live = !game.over && !paused && !game.choices;
-  if (!game.over && !paused && !game.choices) {
-    const v = AUTO ? autoPilot(game) : input.vector();
-    // 큰 dt 는 잘게 나눠 돌린다(충돌 건너뜀 방지)
-    let left = dt;
-    while (left > 0 && !game.over && !game.choices) { const step = Math.min(left, 1 / 30); update(game, step, v); left -= step; }
-    handleEvents();
-    if (game.over) endRun();
-  } else input.pollPad();
-  if (game.choices && !game.over && $('levelup').hidden) {
-    if (AUTO) { while (game.choices) chooseOption(game, 0); renderSlots(); } else openLevelUp();
-  }
-  if (shake > 0) shake = Math.max(0, shake - dt * 30);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  render(ctx, game, W, H, { shake: save.settings.shake ? shake : 0 });
-  if (live) { perf.work.push(performance.now() - w0); if (perf.work.length > 600) perf.work.shift(); }
-  hudT -= dt;
-  if (hudT <= 0) { hudT = 0.1; updateHud(); }
-}
-
-function handleEvents() {
-  for (const ev of game.events) {
-    if (ev.type === 'hurt') { shake = Math.min(10, shake + 5); beep(140, 0.06, 'sawtooth'); }
-    else if (ev.type === 'boss') { toast(`⚠️ 우두머리 ${ENEMIES[ev.id].name} 나타남!`, 2.5); beep(110, 0.5, 'sawtooth', 0.06); }
-    else if (ev.type === 'elite') toast('큰 그을음이 다가온다 — 복주머니를 떨어뜨린다', 2);
-    else if (ev.type === 'chest') {
-      const r = ev.result;
-      if (r.type === 'evolve') toast(`✨ 진화! ${WEAPONS[r.from].name} → ${WEAPONS[r.to].name}`, 2.6);
-      else if (r.type === 'upgrade') toast(`복주머니: ${WEAPONS[r.id].name} ${r.level}단계`);
-      else toast(`복주머니: 엽전 ${r.amount}`);
-      renderSlots(); beep(990, 0.2, 'triangle');
-    } else if (ev.type === 'bossdown') toast('우두머리를 물리쳤다!', 2.2);
-    else if (ev.type === 'revive') toast('수호 부적이 등불을 다시 밝혔다', 2);
-    else if (ev.type === 'magnet') toast('자석 부적! 별가루가 모여든다');
-  }
-  game.events.length = 0;
-}
-
-function updateHud() {
-  const g = game, p = g.player;
-  $('xpfill').style.width = `${Math.min(100, (p.xp / p.xpNext) * 100)}%`;
-  $('lvl').textContent = `Lv ${p.level}`;
-  $('timer').textContent = `🌅 ${fmtTime(g.duration - g.t)}`;
-  $('kills').textContent = `처치 ${g.kills}`;
-  $('coins').textContent = `엽전 ${g.coins}`;
-  const b = g.boss;
-  $('bossbar').hidden = !b;
-  if (b) { $('bossname').textContent = ENEMIES[b.type].name; $('bossfill').style.width = `${Math.max(0, (b.hp / b.maxHp) * 100)}%`; }
-}
-
-window.__lamp = {
-  game: null, perf,
-  start(opts = {}) { Object.assign(sel, opts); startRun(); },
-  giveXp(n) { if (game) addXp(game, n); },
-  frameStats() {
-    const s = [...perf.samples].sort((a, b) => a - b);
-    const avg = s.reduce((a, b) => a + b, 0) / (s.length || 1);
-    const w = [...perf.work].sort((a, b) => a - b);
-    const wavg = w.reduce((a, b) => a + b, 0) / (w.length || 1);
-    return { n: s.length, avgMs: avg, p95Ms: s[Math.floor(s.length * 0.95)] || 0, fps: 1000 / (avg || 1), workAvgMs: wavg, workP95Ms: w[Math.floor(w.length * 0.95)] || 0 };
+const ui = createUI({
+  stage(id) { sel.stage = id; sel.depth = save.lastDepth[id] || 0; sound.play('menu'); retitle(); },
+  char(id) {
+    if (!save.chars.includes(id)) { const c = CHARACTERS.find((x) => x.id === id); if (!unlockChar(save, id)) { sound.play('no'); ui.toast(`엽전이 ${c.cost - save.coins}개 모자란다`); return; } keep(); sound.play('buy'); ui.toast(`${josa(c.name, '이', '가')} 등불을 들었다`); } else sound.play('menu'); sel.char = id; retitle();
   },
-};
+  depth(d) { sel.depth = Math.max(0, Math.min(save.depth[sel.stage] || 0, sel.depth + d)); save.lastDepth[sel.stage] = sel.depth; keep(); sound.play('menu'); retitle(); },
+  start: () => begin({ stage: sel.stage, char: sel.char, depth: sel.depth }), daily: () => { const d = dailyOf(save); begin({ stage: d.stage, char: sel.char, depth: 0, twist: d.twist, seed: d.seed, day: d.key }); },
+  resume() { const s = save.run; if (!s) return; enter(restore(s, { meta: save.upgrades, viewW: cv.width, viewH: cv.height })); },
+  shop() { sound.play('menu'); ui.shop(save); ui.show('shop'); }, help() { sound.play('menu'); ui.help(save); ui.show('help'); }, home() { if (now() < guard) return; sound.play('menu'); home(); },
+  buy(id) { if (!buyUpgrade(save, id)) { sound.play('no'); return; } keep(); sound.play('buy'); ui.shop(save); $('shop').querySelector(`[data-up="${id}"]:not([disabled])`)?.focus({ preventScroll: true }); }, refund() { const n = refundAll(save); keep(); sound.play('coin'); ui.shop(save); ui.toast(n ? `엽전 ${n}개를 돌려받았다` : '되돌릴 강화가 없다'); },
+  sound() { const s = save.settings; if (s.sound && s.music) s.music = false; else if (s.sound) s.sound = false; else s.sound = s.music = true; volume(); retitle(); },
+  toggle(k) { save.settings[k] = !save.settings[k]; volume(); ui.pause(g, save); $(`set-${k}`)?.focus({ preventScroll: true }); },
+  pause: () => halt(), resumePlay: () => carry(), leave() { save.run = snapshot(g); keep(); sound.play('menu'); home(); }, again() { if (now() < guard) return; const o = shown || optionsOf(g); begin(o); }, next(n) { if (now() < guard) return; sel.stage = n.stage; sel.depth = n.depth; begin({ stage: n.stage, char: sel.char, depth: n.depth }); },
+  pick: (i) => { if (now() >= guard) pick(i); }, reroll() { if (rerollChoices(g)) { sound.play('reroll'); ui.levelup(g); } }, dashBtn: () => { input.kind = 'touch'; input.dash(); }, skillBtn: () => { input.kind = 'touch'; input.skill(); },
+});
+function volume() { sound.setSound(save.settings.sound && !AUTO); sound.setMusic(save.settings.music); keep(); }
+const optionsOf = (q) => ({ stage: q.stage.id, char: q.char.id, depth: q.depth, twist: q.twist, day: q.day, seed: q.day ? dailyOf(save, q.day).seed : undefined });
 
-renderTitle();
-show('title');
-if (AUTO || BENCH) startRun();
-requestAnimationFrame(frame);
+// ── 판의 시작과 끝 ────────────────────────────────────────
+// 하던 판을 두고 새로 나가면 그때까지 번 엽전은 받는다
+function settle() { if (g && !g.over && !g.noSpawn) save.run = snapshot(g); if (!save.run) return 0; const q = restore(save.run, { meta: save.upgrades }), n = runReward(q); save.coins += n; save.kills += q.kills; save.runs++; save.run = null; return n; }
+function begin(o) {
+  const back = settle(), st = stageOpen(save, stageOf(o.stage)) || AUTO || Q.has('stage') ? o.stage : 'reeds', ch = o.char; if (!o.day) { sel.stage = st; sel.depth = o.depth || 0; save.lastStage = st; save.lastDepth[st] = sel.depth; } save.lastChar = sel.char = ch;
+  const q = createGame({ stage: st, character: ch, meta: save.upgrades, depth: o.depth || 0, twist: o.twist, cheer: o.day ? 0 : cheerOf(save, st, o.depth), seed: o.seed ?? (+Q.get('seed') || (Date.now() ^ (Math.random() * 1e9)) >>> 0), duration: +Q.get('dur') || undefined, viewW: cv.width, viewH: cv.height, noSpawn: BENCH > 0 }); q.day = o.day || null; keep();
+  if (BENCH) { const kinds = ['soot', 'leafbat', 'mistgob', 'frog', 'moth', 'mouse', 'eyebud']; for (let i = 0; i < BENCH; i++) { const a = i * 2.4, r = 46 + Math.sqrt(i) * 9, e = spawnEnemy(q, kinds[i % kinds.length], q.player.x + Math.cos(a) * r, q.player.y + Math.sin(a) * r); if (e) e.hp = e.maxHp = 1e9; } q.player.inv = 1e9; }
+  enter(q); if (!BENCH) ui.toast(o.day ? `오늘의 밤 · ${TWISTS[q.twist].name}` : `${q.stage.name}${q.depth ? ` · ${DEPTHS[q.depth].name}` : ''}`, 2.2); if (q.twist) ui.say(TWISTS[q.twist].desc, null, 5); else if (q.cheer) ui.say(`마을 사람들의 응원으로 체력이 ${q.cheer * 12}% 늘었다`, null, 5); else if (back > 0) ui.say(`하던 밤을 접고 엽전 ${back}개를 받았다`, null, 3.5);
+}
+function enter(q) { g = q; shown = null; mode = 'play'; freeze = 0; slow = 0; saveT = 4; seen = { kills: g.kills, hits: 0 }; learn = { walk: 0, gem: 0, dash: 0, skill: 0 }; g.view = { w: cv.width, h: cv.height }; view.open(g); ui.fresh(); ui.slots(g); ui.show(null); ui.hud(g, input.kind); input.reset(); input.live = true; tune(); perf.samples.length = perf.work.length = 0; last = now(); if (g.choices) cards(); }
+const tune = () => sound.music(!g ? 'title' : g.boss ? 'boss' : g.t / g.duration < 0.45 ? 'early' : 'deep');
+function halt() { if (mode !== 'play') return; mode = 'pause'; input.live = false; input.reset(); save.run = snapshot(g); keep(); sound.play('menu'); ui.pause(g, save); ui.show('pause'); }
+function carry() { if (mode !== 'pause') return; mode = 'play'; input.live = true; slow = 0.3; sound.play('menu'); ui.show(null); last = now(); }
+function cards() { mode = 'cards'; input.live = false; input.reset(); guard = now() + 220; sound.play('level'); ui.levelup(g); ui.show('levelup'); }
+function pick(i) { if (mode !== 'cards' || !chooseOption(g, i)) return; sound.play('pick'); ui.slots(g); if (g.choices) { guard = now() + 120; ui.levelup(g); return; } mode = 'play'; input.live = true; slow = 0.35; ui.show(null); last = now(); }
+function finish() {
+  mode = 'end'; endT = 0; input.live = false; input.reset(); sound.music(null); const won = g.won, score = scoreOf(g), reward = runReward(g), day = g.day, stars = [won, won && g.bossKilled, won && g.lamps.every((l) => l.first)].map(Number), best = day ? save.daily[day]?.score || 0 : save.best[g.stage.id]?.score || 0;
+  if (!g.noSpawn) { const got = applyRun(save, { stageId: g.stage.id, won, time: g.t, kills: g.kills, reward, level: g.player.level, score, stars, depth: g.depth, daily: day, met: [...g.met], evolved: g.weapons.map((w) => w.id) }); keep(); const next = !won || day ? null : got.stage ? { text: `다음 판: ${stageOf(got.stage).name}`, stage: got.stage, depth: 0 } : got.depth ? { text: `${DEPTHS[got.depth].name}에 나가기`, stage: g.stage.id, depth: got.depth } : null; endT = 0; shown = optionsOf(g); ui.result({ g, stars, got, reward, score, best, daily: day, next, coins: save.coins, cheer: won || day ? 0 : cheerOf(save, g.stage.id, g.depth) }); } else shown = optionsOf(g);
+}
+function reveal() { mode = 'result'; guard = now() + 300; ui.show('result'); if (g.won) sound.play('star'); }
+
+// ── 규칙이 알려 준 일을 소리·글자·흔들림으로 ─────────────────────────
+const bump = (n) => { if (save.settings.shake) view.shake = Math.max(view.shake, n); }, buzz = (n) => { if (save.settings.shake && input.kind === 'touch') navigator.vibrate?.(n); };
+const HEAR = { dash: 'dash', ready: 'ready', gem: 'gem', coin: 'coin', heal: 'heal', magnet: 'magnet', cracker: 'cracker', oil: 'oil', spit: 'spit', quill: 'quill', charge: 'charge', crash: 'crash', chant: 'chant', slam: 'slam', toll: 'toll', caw: 'caw', splash: 'splash', bolt: 'bolt', tick: 'tell', bosstell: 'tell', out: 'out', levelup: 'level' };
+const RUSH = { pack: (f) => `${f} 떼가 몰려온다`, ring: (f) => `${josa(f, '이', '가')} 사방에서 조여 온다`, line: (f) => `${f} 떼가 한쪽에서 밀려온다` };
+const TELL = {
+  fire: (e) => sound.play(e.id), pop: (e) => sound.play(e.big ? 'boom' : 'pop'), dash: () => { learn.dash = 1; }, skill: () => { learn.skill = 1; sound.play('skill'); freeze = 0.07; bump(5); buzz(25); }, slam: () => bump(3.5), crash: () => bump(4), cracker: () => bump(5), toll: () => bump(1.5), splash: () => bump(2),
+  hurt: (e) => { sound.play('hurt'); freeze = Math.max(freeze, 0.06); bump(4 + Math.min(4, e.amount / 6)); buzz(35); }, revive: () => { sound.play('revive'); freeze = 0.2; ui.toast('수호 부적이 등불을 다시 밝혔다', 2.2, 'good'); }, dead: () => { sound.play('dead'); bump(7); buzz(90); }, dawn: () => sound.play('dawn'),
+  meet: (e) => { if (save.met.includes(e.foe)) return; save.met.push(e.foe); if (!FOES[e.foe].boss) ui.say(FOES[e.foe].tip, e.foe); }, elite: (e) => { sound.play('elite'); ui.toast(e.n > 1 ? `큰 그을음 ${e.n}마리가 온다` : '큰 그을음이 온다', 2); }, elitedown: () => { sound.play('eliteDown'); freeze = 0.08; bump(5); }, rush: (e) => { sound.play('rush'); ui.toast(RUSH[e.shape](FOES[e.foe].name), 1.8); view.warn = { a: e.shape === 'ring' ? null : e.ang, t: 1.8 }; },
+  boss: (e) => { sound.play('bossIn'); tune(); bump(6); ui.toast(FOES[e.id].name, 2.6, 'boss'); ui.say(FOES[e.id].tip, e.id, 6); }, bossdown: () => { sound.play('bossDown'); slow = 1.1; bump(9); buzz(60); tune(); ui.toast('우두머리를 물리쳤다', 2.6, 'good'); }, veil: () => { sound.play('veil'); bump(5); ui.toast('그믐 주인이 장막을 둘렀다', 2.2); ui.say('석등을 하나 켜면 장막이 걷힌다', null, 6); }, unveil: () => { sound.play('unveil'); freeze = 0.1; bump(5); ui.toast('장막이 걷혔다', 1.8, 'good'); },
+  chest: (e) => { const r = e.result; ui.slots(g); if (r.type === 'evolve') { sound.play('evolve'); freeze = 0.16; bump(5); ui.toast(`${josa(WEAPONS[r.from].name, '이', '가')} ${toward(WEAPONS[r.to].name)} 진화했다`, 3, 'good'); } else { sound.play('chest'); ui.toast(r.type === 'upgrade' ? `${WEAPONS[r.id].name} ${r.level}단계` : `엽전 ${r.amount}개`, 2, 'good'); } },
+  lamp: (e) => { sound.play('light'); if (e.first) { const n = g.lamps.filter((l) => l.first).length; ui.toast(n === g.lamps.length ? '석등을 모두 한 번씩 켰다' : `석등 ${n}/${g.lamps.length}`, 1.4, 'good'); } }, feast: () => { sound.play('feast'); freeze = 0.1; ui.toast('모든 석등이 켜졌다. 복주머니가 나왔다', 2.8, 'good'); }, device: (e) => { sound.play(e.kind === 'belfry' ? 'belfry' : 'toad'); freeze = 0.08; bump(6); buzz(30); }, daybreak: () => { sound.play('light'); ui.toast('해가 뜬다. 우두머리가 약해졌다', 2.4, 'good'); }, quest: (e) => { sound.play(e.done ? 'questDone' : e.fail ? 'questFail' : 'quest'); if (e.done) ui.toast(`부탁을 들어주었다. 엽전 +${e.coins}`, 1.8, 'good'); },
+};
+function tell() { for (const e of g.events) { if (HEAR[e.type]) sound.play(HEAR[e.type]); TELL[e.type]?.(e); } g.events.length = 0; if (g.kills !== seen.kills) sound.play('kill'); else if (g.hitN !== seen.hits) sound.play('hit'); seen.kills = g.kills; seen.hits = g.hitN; }
+
+// 처음 하는 사람에게 할 일을 하나씩. 해내면 다시 나오지 않는다
+const LESSONS = [
+  ['walk', (t) => (t ? '아무 데나 누르고 밀면 걷는다' : 'WASD나 방향키로 걷는다'), () => g.t > 0.2, () => learn.walk > 0.6], ['gem', () => '반짝이는 별가루를 주우면 레벨이 오른다', () => g.gems.length > 0, () => g.player.xp > 0 || g.player.level > 1], ['lamp', () => '화살표를 따라가 꺼진 석등 곁에 선다', () => g.t > 9, () => g.lit > 0],
+  ['dash', (t) => (t ? '위험하면 오른쪽 아래 단추로 내달린다' : '위험하면 Space로 내달린다'), () => g.t > 20 || g.hurts > 0, () => learn.dash > 0], ['skill', (t) => (t ? '재주가 찼다. 별 단추를 누른다' : '재주가 찼다. E를 누른다'), () => g.player.meter >= 1, () => learn.skill > 0],
+];
+function teach(dt) { if (AUTO || BENCH) return; if (g.player.moving) learn.walk += dt; for (const [id, text, due, done] of LESSONS) { if (save.taught.includes(id)) continue; if (done()) { save.taught.push(id); keep(); continue; } if (due()) { ui.guide(text(input.kind === 'touch' || (input.kind === 'keys' && matchMedia('(pointer: coarse)').matches))); return; } } ui.guide(''); }
+
+// ── 고리 ─────────────────────────────────────────────
+function play(dt) {
+  let k = 1; if (freeze > 0) { freeze -= dt; k = 0; } else if (slow > 0) { slow -= dt; k = g.bossKilled && slow > 0.35 ? 0.35 : 0.6; }
+  const hero = g.player; input.center.x = (hero.x - view.X) * z; input.center.y = (hero.y - 6 - view.Y) * z; let cmd = AUTO ? null : input.read(dt), left = Math.min(dt, 0.1) * k;
+  while (left > 0.0005 && !g.over && !g.choices) { const s = left > 0.022 ? STEP : left; left -= s; if (AUTO) cmd = autoPilot(g, { dt: s }); update(g, s, cmd); } if (!AUTO && k > 0) input.took(cmd);
+  tell(); teach(dt); if ((saveT -= dt) <= 0) { saveT = 4; save.run = snapshot(g); keep(); tune(); } if (g.over) finish(); else if (g.choices) { if (AUTO) { while (g.choices) chooseOption(g, 0); ui.slots(g); } else cards(); }
+}
+function step(dt) {
+  const t0 = now(); if (mode === 'play') play(dt); else { input.pad(); if (mode === 'end' && (endT += dt) > (g.won ? 3 : 1.7)) reveal(); }
+  if (mode === 'menu') { if (!calm && demo) { for (let left = Math.min(dt, 0.05); left > 0.0005 && !demo.over; left -= STEP) { update(demo, Math.min(STEP, left), autoPilot(demo, { dt: STEP })); while (demo.choices) chooseOption(demo, 0); } demo.events.length = 0; if (demo.over || demo.t > 200) { showcase(); view.open(demo); } } if (demo && (!calm || perf.frames % 30 < 2)) view.draw(demo, dt); } else view.draw(g, mode === 'pause' || mode === 'cards' ? 0 : freeze > 0 ? dt * 0.2 : dt);
+  if (g) { ui.hud(g, input.kind); ui.tick(mode === 'pause' ? 0 : dt); } else ui.tick(dt); if (mode === 'play') { perf.work.push(now() - t0); if (perf.work.length > 600) perf.work.shift(); }
+}
+function frame(t) { requestAnimationFrame(frame); const dt = Math.min(0.25, Math.max(0, (t - last) / 1000)); last = t; if (MANUAL || !dt) return; perf.frames++; perf.fps = perf.fps ? perf.fps * 0.95 + 0.05 / dt : 1 / dt; if (mode === 'play') { perf.samples.push(dt * 1000); if (perf.samples.length > 600) perf.samples.shift(); } step(dt); }
+
+// ── 키보드·게임패드로 창 다루기 ─────────────────────────────────
+const buttons = () => [...document.querySelectorAll('section:not([hidden]) button:not([disabled])')].filter((b) => b.offsetParent);
+function move(dx, dy) { const L = buttons(), at = L.includes(document.activeElement) ? document.activeElement : null; if (!at) { (L.find((b) => b.classList.contains('first')) || L[0])?.focus(); return; } const c = (b) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, [x, y] = c(at); let best = null, v = 1e9; for (const b of L) { if (b === at) continue; const [u, w] = c(b), along = (u - x) * dx + (w - y) * dy, off = Math.abs((u - x) * dy) + Math.abs((w - y) * dx); if (along > 4 && along + off * 2.2 < v) { v = along + off * 2.2; best = b; } } best?.focus(); best?.scrollIntoView({ block: 'nearest' }); }
+const back = () => { if (mode === 'pause') carry(); else if (mode === 'menu' && ui.at !== 'title') { sound.play('menu'); home(); } };
+addEventListener('keydown', (e) => {
+  if (mode === 'end') { if (endT > 0.7 && /Enter|Space|Escape/.test(e.code) && !e.repeat) reveal(); return; } if (mode === 'play') { if (/^(Escape|KeyP)$/.test(e.code) && !e.repeat) halt(); return; } if (e.code === 'Escape' || (e.code === 'KeyP' && mode === 'pause')) { back(); return; }
+  if (mode === 'cards') { const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code); if (n && !e.repeat) { pick(n[1] - 1); return; } if (e.code === 'KeyR' && !e.repeat) { $('reroll')?.click(); return; } } if (mode === 'result' && e.code === 'KeyR' && !e.repeat) { $('again')?.click(); return; }
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code]; if (d) { e.preventDefault(); move(...d); }
+});
+input.onPad = (i) => { if (mode === 'play') { if (i === 9) halt(); return; } if (mode === 'end') { if (endT > 0.7) reveal(); return; } if (i >= 12 && i <= 15) move(...[[0, -1], [0, 1], [-1, 0], [1, 0]][i - 12]); else if (i === 0) document.activeElement?.matches?.('button') ? document.activeElement.click() : move(0, 1); else if (i === 1 || i === 9) back(); };
+cv.addEventListener('pointerdown', () => { if (mode === 'end' && endT > 0.7) reveal(); });
+for (const k of ['pointerdown', 'keydown', 'touchend']) addEventListener(k, () => { if (!AUTO) { sound.unlock(); if (!sound.playing()) (mode === 'play' || mode === 'cards' || mode === 'pause' ? tune() : mode === 'menu' && sound.music('title')); } }, { capture: true, passive: true });
+function hide() { if (g && !g.over && !g.noSpawn && !AUTO) { save.run = snapshot(g); keep(); } } addEventListener('pagehide', hide);
+document.addEventListener('visibilitychange', () => { sound.hush(document.hidden); if (document.hidden) { hide(); if (!AUTO) halt(); } });
+
+// 시험과 측정에 쓰는 창구
+window.__lamp = {
+  get game() { return g; }, get mode() { return mode; }, get zoom() { return z; }, save, sel, perf, view, ui, input, start(o = {}) { begin({ stage: sel.stage, char: sel.char, depth: 0, ...o, char: o.char || o.character || sel.char }); }, giveXp(n) { if (g) addXp(g, n); }, step(n = 1, dt = STEP) { for (let i = 0; i < n; i++) step(dt); },
+  frameStats() { const s = [...perf.samples].sort((a, b) => a - b), w = [...perf.work].sort((a, b) => a - b), avg = (l) => l.reduce((a, b) => a + b, 0) / (l.length || 1), p95 = (l) => l[Math.floor(l.length * 0.95)] || 0; return { n: s.length, avgMs: avg(s), p95Ms: p95(s), fps: 1000 / (avg(s) || 1), workAvgMs: avg(w), workP95Ms: p95(w) }; },
+};
+volume(); home(); loadArt(() => { if (mode === 'menu') { if (ui.at === 'title') retitle(); else if (ui.at === 'shop') ui.shop(save); else ui.help(save); } else if (g) { ui.slots(g); if (mode === 'cards') ui.levelup(g); if (mode === 'pause') ui.pause(g, save); } }); if (AUTO || BENCH) begin({ stage: sel.stage, char: sel.char, depth: 0 }); requestAnimationFrame(frame);

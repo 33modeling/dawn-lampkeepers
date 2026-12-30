@@ -1,0 +1,18 @@
+새벽 등불지기 그림의 출처
+
+lamp.webp 한 장에 등불지기, 적, 땅, 물건, 효과, 아이콘이 들어 있다.
+만드는 코드와 원본: artwork-source/build.py, artwork-source/ninja-adventure/
+
+받은 그림을 자르고, 밤 색으로 다시 칠하고, 큰 적에 맞춰 점을 늘려 만든 것
+  Ninja Adventure (Superpowers Asset Packs), 만든 이 Pixel-boy, Sparklin Labs, CC0 1.0
+  https://github.com/sparklinlabs/superpowers-asset-packs
+    등불지기 다섯       characters
+    적 19종, 그믐 주인   monsters
+    땅, 나무, 바위, 집   tileset.png
+    불, 연기, 물, 번쩍임  fx
+    줍는 것과 장신구     items
+
+이 게임에 맞춰 새로 찍은 것
+  밤까마귀 대장, 늪 이무기, 석등과 등불, 종각, 갈대, 별가루, 종이연, 구슬·솔잎·소금 같은 무기 탄, 무기 아이콘
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

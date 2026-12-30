@@ -74,3 +74,12 @@ npm run sim       # node scripts/sim.mjs
 - 무기 균형이 재미있는지 직접 해 보고 결정
 - 캐릭터·적 그림의 최종 모양 결정
 <!-- local-model:end -->
+
+## 규칙과 그림의 자리
+
+- 규칙은 `web/src/logic.js`와 `web/src/foes.js`에만 둔다. 화면·소리·저장을 부르지 않고 `g.events`에 알리면 `main.js`의 `HEAR`·`TELL` 표가 옮긴다. 봇과 시험이 같은 코드를 돌리기 때문이다.
+- 땅은 `web/src/maps.js`가 숫자로 만든다. 물건이나 물을 옮기면 `tests/maps.test.mjs`가 석등·장치에 모두 걸어서 닿는지 본다.
+- `web/art/lamp.webp`와 `web/src/art-map.js`는 `python3 -I artwork-source/build.py`(Pillow·numpy)가 만든다. 원본은 `artwork-source/ninja-adventure/`이고, 새로 넣은 그림의 출처를 `web/art/LICENSE.txt`에 적는다.
+- 그림은 점 하나가 놀이 화면의 점 하나다. `render.js`는 정수 자리에 `fillRect`와 `drawImage`만 쓴다. `tests/fake-canvas.mjs`가 이 둘만 흉내 낸다. 그림이 없을 때의 도형도 함께 고친다.
+- 새 창과 글자는 `web/src/ui.js`가 DOM으로 만든다. `web/index.html`은 허브가 배포할 때 뒤에 코드를 덧붙이므로 적게 고친다.
+- 무기·적·판의 값을 바꾸면 `npm run sim -- all 100`으로 다시 재고 `docs/ARCHITECTURE.md`의 균형 표를 고친다.
